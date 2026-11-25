@@ -36,7 +36,7 @@ from dealer_scraper.config import settings
 from dealer_scraper.db import SessionLocal
 from dealer_scraper.engine import run_dealer
 from dealer_scraper.models import Dealer
-from worker.celery_app import broker_available, workers_available
+from worker.celery_app import broker_available, detect_queue, workers_available
 
 log = logging.getLogger("worker.dispatch")
 
@@ -527,8 +527,10 @@ def dispatch_discovery(run_id: int, base_url: str) -> dict:
         try:
             from worker.tasks import discover_site  # imported lazily: only needed for Celery
 
-            async_result = discover_site.delay(run_id)
-            log.info("Enqueued Celery discovery run=%s task=%s", run_id, async_result.id)
+            queue = detect_queue()
+            async_result = discover_site.apply_async(args=[run_id], queue=queue)
+            log.info("Enqueued Celery discovery run=%s task=%s queue=%s",
+                     run_id, async_result.id, queue or "default")
             return {"status": "queued", "job_id": async_result.id, "mode": "celery"}
         except (OperationalError, RedisConnectionError, OSError) as exc:
             log.warning(

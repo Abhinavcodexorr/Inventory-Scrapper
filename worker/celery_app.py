@@ -228,5 +228,30 @@ def workers_available(timeout: float = 1.0, ttl: float = _WORKER_PROBE_TTL) -> b
     return _worker_probe.get(timeout, ttl)
 
 
+def _probe_detect_workers(timeout: float) -> bool:
+    """Is a worker consuming the dedicated detect queue?"""
+    try:
+        active = celery_app.control.inspect(timeout=timeout).active_queues() or {}
+    except Exception:
+        return False
+    wanted = settings.detect_queue_name
+    return any(q.get("name") == wanted for queues in active.values() for q in queues)
+
+
+def detect_queue() -> str | None:
+    """Queue for a detection run, or None to use the normal queue.
+
+    Only a queue with a live consumer is returned: a task sent to a queue nobody
+    reads would sit there forever, so with DETECT_QUEUE_ENABLED on but the detect
+    worker down, detection quietly falls back to the shared queue.
+    """
+    if not settings.detect_queue_enabled:
+        return None
+    if _detect_probe.get(1.0, _WORKER_PROBE_TTL):
+        return settings.detect_queue_name
+    return None
+
+
 _broker_probe = _CachedProbe(_probe)
 _worker_probe = _CachedProbe(_probe_workers)
+_detect_probe = _CachedProbe(_probe_detect_workers)

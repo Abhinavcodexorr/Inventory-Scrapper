@@ -13,6 +13,7 @@ Application directory: `/opt/vehicle-platform`
 |---|---|---|
 | API (FastAPI/uvicorn, port 8000) | `systemd` — `scraper-api` | Yes, once enabled |
 | Worker (Celery, runs the scrapes) | `systemd` — `scraper-worker` | Yes, once enabled |
+| Detect worker (Celery, only "Detect settings") | `systemd` — `scraper-detect` | Yes, once enabled |
 | Scheduler (Celery Beat, nightly sync) | `systemd` — `scraper-beat` | Yes, once enabled |
 | PostgreSQL | Docker — `vehicle-platform-postgres-1` | Yes, with `restart: unless-stopped` |
 | Redis | Docker — `vehicle-platform-redis-1` | Yes, with `restart: unless-stopped` |
@@ -51,6 +52,34 @@ after a reboot. Fix by re-creating them from the compose file:
 ```bash
 cd /opt/vehicle-platform && docker compose up -d
 ```
+
+---
+
+## Dedicated "Detect settings" worker
+
+Adding a website runs a detection job. On the shared worker it waits behind the
+daily sync, so a small second worker reads only the `detect` queue and is never
+busy with scrapes.
+
+1. Copy the existing worker unit and change only the start line and the name:
+
+   ```bash
+   systemctl cat scraper-worker          # note ExecStart, User, EnvironmentFile
+   cp /etc/systemd/system/scraper-worker.service /etc/systemd/system/scraper-detect.service
+   ```
+
+   In `scraper-detect.service`, make the worker line end with:
+
+   ```
+   worker -l info -Q detect -c 2 -n detect@%h
+   ```
+
+2. Start it: `systemctl daemon-reload && systemctl enable --now scraper-detect`
+3. Check it: `celery -A worker.celery_app inspect active_queues` must list a worker on `detect`.
+4. Only then set `DETECT_QUEUE_ENABLED=true` in the env file and restart `scraper-api`.
+
+If the detect worker is down, detection falls back to the shared queue instead of
+hanging. Size: two slots, each a browser (~700 MB).
 
 ---
 

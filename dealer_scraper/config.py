@@ -147,6 +147,14 @@ class Settings(BaseSettings):
     # because it queues behind the daily sync.
     bulk_import_queued_timeout_seconds: int = 6 * 3600
 
+    # -- Dedicated "Detect settings" worker --
+    # Off by default: routing detection to its own queue is only safe once a worker
+    # is consuming that queue (see SERVER_OPERATIONS.md). When on, a detection run
+    # goes to this queue, so it never waits behind the daily sync. If no worker is
+    # listening on it, detection falls back to the normal queue instead of hanging.
+    detect_queue_enabled: bool = False
+    detect_queue_name: str = "detect"
+
     # -- Discovery engine (dealer_scraper/discovery/) --
     # Overall wall-clock budget for one discovery run (DiscoveryContext.deadline).
     discovery_budget_seconds: float = 300.0
