@@ -439,6 +439,12 @@ class BrowserAdapter:
         self.max_pages: int = int(config.get("max_pages", 60))
         self.scroll_rounds: int = int(config.get("scroll_rounds", 40))
         self.headless: bool = bool(config.get("headless", True))
+        # "chrome" launches the installed Google Chrome instead of Playwright's bundled
+        # Chromium. Some sites (mrmotor.com) drop the bundled build's TLS fingerprint.
+        self.browser_channel: str = str(config.get("browser_channel") or "")
+        # True keeps the browser's own user agent. mrmotor.com resets the connection
+        # when the UA claims a Chrome version that differs from the real one.
+        self.native_user_agent: bool = bool(config.get("native_user_agent", False))
         self.nav_timeout: int = int(config.get("nav_timeout", 45000))
         # A cap on how long the intelligent waits below may block, NOT a fixed
         # sleep duration — a settled page returns in a couple of poll ticks
@@ -528,6 +534,8 @@ class BrowserAdapter:
         seen: set[str] = set()
         with sync_playwright() as p:
             launch = {"headless": self.headless, "args": chromium_launch_args()}
+            if self.browser_channel:
+                launch["channel"] = self.browser_channel
             # Opt-out per dealer — see json_api's use_proxy. A site reachable
             # from the droplet should not inherit the proxy's downtime.
             proxy = configured_playwright_proxy() if self.use_proxy else None
@@ -535,9 +543,11 @@ class BrowserAdapter:
                 launch["proxy"] = proxy
             with self.timer.stage("browser_launch"):
                 browser = p.chromium.launch(**launch)
+            ctx_kwargs = {} if self.native_user_agent else {"user_agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")}
             ctx = browser.new_context(
-                user_agent=("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
+                **ctx_kwargs,
                 viewport={"width": 1440, "height": 900},
                 locale="en-CA",
                 timezone_id="America/Toronto",

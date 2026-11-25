@@ -7,15 +7,15 @@ const OPTIONS: { value: TodaySyncBucket; label: string; hint: string }[] = [
   { value: 'running', label: 'In progress', hint: 'A scrape is running right now' },
   { value: 'pending', label: 'Waiting', hint: "Active dealerships that haven't been synced yet today" },
   { value: 'done', label: 'Done', hint: 'Synced today and it succeeded' },
-  { value: 'failed', label: 'Failed', hint: 'Synced today but the run failed, and the dealership has no vehicles' },
+  { value: 'failed', label: 'No vehicles', hint: 'Synced today but the run failed, and the dealership has no vehicles' },
   {
     value: 'failed_with_data',
-    label: 'Failed, has vehicles',
-    hint: 'Synced today but the run failed; its earlier vehicles are still saved',
+    label: 'Proxy fail',
+    hint: 'Run failed (mostly proxy errors) but earlier vehicles are still saved',
   },
   {
     value: 'incomplete',
-    label: 'Incomplete',
+    label: 'Failed',
     hint: 'Synced today but the scrape found too few vehicles to trust; nothing was removed',
   },
 ];

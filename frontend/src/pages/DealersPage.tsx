@@ -91,9 +91,9 @@ const SORT_OPTIONS = [
 ];
 
 const SYNC_OPTIONS = [
-  { value: 'failed', label: 'Failed, no vehicles' },
-  { value: 'failed_with_data', label: 'Failed, has vehicles' },
-  { value: 'incomplete', label: 'Incomplete' },
+  { value: 'failed', label: 'No vehicles' },
+  { value: 'failed_with_data', label: 'Proxy fail' },
+  { value: 'incomplete', label: 'Failed' },
   { value: 'no_vehicles', label: 'Synced, 0 vehicles' },
   { value: 'never', label: 'Never synced' },
   { value: 'success', label: 'Succeeded' },

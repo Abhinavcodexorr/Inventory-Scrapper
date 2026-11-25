@@ -208,6 +208,9 @@ class AsyncBrowserAdapter:
         self.max_pages: int = int(config.get("max_pages", 60))
         self.scroll_rounds: int = int(config.get("scroll_rounds", 40))
         self.headless: bool = bool(config.get("headless", True))
+        # "chrome" launches the installed Google Chrome instead of Playwright's bundled
+        # Chromium. Some sites (mrmotor.com) drop the bundled build's TLS fingerprint.
+        self.browser_channel: str = str(config.get("browser_channel") or "")
         self.nav_timeout: int = int(config.get("nav_timeout", 45000))
         self.settle_ms: int = int(config.get("settle_ms", 1500))
         self.total_selector: str = config.get("total_selector", "")
@@ -315,6 +318,8 @@ class AsyncBrowserAdapter:
         seen: set[str] = set()
         async with async_playwright() as p:
             launch = {"headless": self.headless, "args": chromium_launch_args()}
+            if self.browser_channel:
+                launch["channel"] = self.browser_channel
             proxy = configured_playwright_proxy()
             if proxy:
                 launch["proxy"] = proxy

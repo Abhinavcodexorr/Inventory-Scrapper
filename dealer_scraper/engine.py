@@ -51,6 +51,19 @@ def _failure_message(exc: Exception) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
+def _small_drop_ok(scraped: int, held: int) -> bool:
+    """A modest shrink of a dealer's own inventory that is safe to trust.
+
+    Only a few cars missing, most of the lot still found, and never an empty scrape.
+    """
+    missing = held - scraped
+    return (
+        scraped > 0
+        and missing <= settings.reconcile_small_drop_max_missing
+        and scraped >= held * settings.reconcile_small_drop_min_fraction
+    )
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -560,6 +573,8 @@ def run_dealer(session: Session, dealer: Dealer, adapter=None) -> ScrapeRun:
         and (
             expected_total is None
             or run.scraped_count >= expected_total * settings.reconcile_min_fraction
+            or (expectation_source == "prior_inventory"
+                and _small_drop_ok(run.scraped_count, expected_total))
         )
     )
     if complete and reconciled:

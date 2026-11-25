@@ -204,6 +204,43 @@ def test_genuine_shrinkage_is_still_reconciled() -> None:
     assert run.removed_count == 5
 
 
+def _lot(n: int) -> list[dict]:
+    return [{"external_id": f"S{i}", "make": "Honda", "model": "Civic", "year": 2020,
+             "price": 20000, "url": f"https://d.example/{i}"} for i in range(n)]
+
+
+def _second_run(held: int, scraped: int):
+    dealer_id = _fresh_dealer()
+    lot = _lot(held)
+    with SessionLocal() as s:
+        run_dealer(s, s.get(Dealer, dealer_id), adapter=_NoTotalStub(lot))
+    with SessionLocal() as s:
+        return run_dealer(s, s.get(Dealer, dealer_id), adapter=_NoTotalStub(lot[:scraped]))
+
+
+def test_small_dealer_that_really_sold_a_few_is_reconciled() -> None:
+    """danisautosalesinc.com: 50 held, the site now lists 41 (82%) — all on one page."""
+    run = _second_run(50, 41)
+    assert run.status == "completed", run.error
+    assert run.removed_count == 9
+
+
+def test_big_drop_is_still_blocked_even_if_few_cars_are_missing_in_count() -> None:
+    assert _second_run(50, 20).status == "incomplete"      # 30 missing
+    r = _second_run(100, 85)                               # 15 missing
+    assert r.status == "incomplete" and r.removed_count == 0
+
+
+def test_tiny_dealer_going_to_zero_stays_blocked() -> None:
+    r = _second_run(8, 0)
+    assert r.status == "incomplete" and r.removed_count == 0
+
+
+def test_tiny_dealer_losing_most_of_its_lot_stays_blocked() -> None:
+    r = _second_run(8, 4)                                  # 4 missing but only 50% found
+    assert r.status == "incomplete" and r.removed_count == 0
+
+
 # --- rule 2: unreadable sites are refused at onboarding ----------------------
 def _client():
     from fastapi.testclient import TestClient
@@ -268,6 +305,10 @@ def main() -> None:
     test_a_few_sparse_listings_do_not_fail_the_run()
     test_partial_scrape_without_a_reported_total_must_not_wipe_inventory()
     test_genuine_shrinkage_is_still_reconciled()
+    test_small_dealer_that_really_sold_a_few_is_reconciled()
+    test_big_drop_is_still_blocked_even_if_few_cars_are_missing_in_count()
+    test_tiny_dealer_going_to_zero_stays_blocked()
+    test_tiny_dealer_losing_most_of_its_lot_stays_blocked()
     test_site_with_zero_verified_vehicles_is_refused()
     test_site_never_checked_is_refused()
     test_proven_site_is_accepted()
