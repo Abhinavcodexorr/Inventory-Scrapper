@@ -134,7 +134,7 @@ export interface DealerListParams {
   provider?: string;
   q?: string;
   ids?: string;
-  /** failed | incomplete | success | never | no_vehicles */
+  /** failed | failed_with_data | incomplete | success | never | no_vehicles */
   sync_status?: string;
   /** running | pending | done | failed — where the dealer stands in today's sync */
   today_sync?: TodaySyncBucket;

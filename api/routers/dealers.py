@@ -286,7 +286,11 @@ _DEALER_SORTS = {
 
 # How each "Last sync" filter reads the dealer's denormalized last-sync fields.
 _SYNC_FILTERS = {
-    "failed": Dealer.last_sync_status == "failed",
+    # Last run failed AND nothing is saved: a real outage, nothing to show.
+    "failed": (Dealer.last_sync_status == "failed") & (func.coalesce(Dealer.inventory_count, 0) == 0),
+    # Last run failed but the earlier cars are still saved (a failed run never removes
+    # any), e.g. a proxy or network error. Not an empty dealer, so it gets its own bucket.
+    "failed_with_data": (Dealer.last_sync_status == "failed") & (func.coalesce(Dealer.inventory_count, 0) > 0),
     "incomplete": Dealer.last_sync_status == "incomplete",
     "success": Dealer.last_sync_status.in_(("success", "completed")),
     "never": Dealer.last_synced_at.is_(None),

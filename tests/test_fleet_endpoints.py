@@ -81,12 +81,20 @@ def test_list_filters_by_last_sync_and_sorts_newest_first() -> None:
         return [d["name"] for d in c.get("/api/dealers", params=params).json()]
 
     assert names(sort="created_at", order="desc") == ["Group Store", "Beta Cars", "Alpha Motors", "Retired"]
-    assert names(sync_status="failed") == ["Beta Cars"]
+    # Beta's last run failed but it still holds cars, so it is not "failed" (empty).
+    assert names(sync_status="failed") == []
+    assert names(sync_status="failed_with_data") == ["Beta Cars"]
     assert names(sync_status="success") == ["Alpha Motors", "Group Store"]
     assert names(sync_status="never") == ["Retired"]
     assert names(sync_status="no_vehicles") == ["Group Store"]
     assert names(added_within_days=7, sort="created_at", order="desc") == ["Group Store", "Beta Cars"]
     assert c.get("/api/dealers", params={"sync_status": "bogus"}).status_code == 422
+    # A failed dealer with no saved cars is the plain "failed" bucket.
+    with SessionLocal() as s:
+        s.get(Dealer, ids["group"]).last_sync_status = "failed"
+        s.commit()
+    assert names(sync_status="failed") == ["Group Store"]
+    assert names(sync_status="failed_with_data") == ["Beta Cars"]
 
 
 def test_list_returns_requested_ids_only() -> None:
