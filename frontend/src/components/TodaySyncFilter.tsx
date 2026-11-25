@@ -7,7 +7,17 @@ const OPTIONS: { value: TodaySyncBucket; label: string; hint: string }[] = [
   { value: 'running', label: 'In progress', hint: 'A scrape is running right now' },
   { value: 'pending', label: 'Waiting', hint: "Active dealerships that haven't been synced yet today" },
   { value: 'done', label: 'Done', hint: 'Synced today and it succeeded' },
-  { value: 'failed', label: 'Failed', hint: 'Synced today but it failed or came back incomplete' },
+  { value: 'failed', label: 'Failed', hint: 'Synced today but the run failed, and the dealership has no vehicles' },
+  {
+    value: 'failed_with_data',
+    label: 'Failed, has vehicles',
+    hint: 'Synced today but the run failed; its earlier vehicles are still saved',
+  },
+  {
+    value: 'incomplete',
+    label: 'Incomplete',
+    hint: 'Synced today but the scrape found too few vehicles to trust; nothing was removed',
+  },
 ];
 
 interface Props {
@@ -29,6 +39,8 @@ export function TodaySyncFilter({ value, onChange }: Props) {
     pending: theme.palette.warning.main,
     done: theme.palette.success.main,
     failed: theme.palette.error.main,
+    failed_with_data: theme.palette.warning.main,
+    incomplete: theme.palette.secondary.main,
   };
 
   return (

@@ -527,7 +527,9 @@ class TodaySyncCounts(BaseModel):
     running: int     # a scrape is in progress right now
     pending: int     # active, not synced yet today, not running: still waiting
     done: int        # synced today and it succeeded
-    failed: int      # synced today and it failed or came back incomplete
+    failed: int      # synced today, the run failed, and the dealer holds no vehicles
+    failed_with_data: int  # synced today, the run failed, but saved vehicles remain
+    incomplete: int  # synced today, the scrape came back incomplete (not trusted)
 
 
 class SyncAllOut(BaseModel):

@@ -118,8 +118,12 @@ export interface TodaySyncCounts {
   pending: number;
   /** Synced today and it succeeded. */
   done: number;
-  /** Synced today and it failed or came back incomplete. */
+  /** Synced today, the run failed, and the dealer holds no vehicles. */
   failed: number;
+  /** Synced today, the run failed, but its saved vehicles remain. */
+  failed_with_data: number;
+  /** Synced today and the scrape came back incomplete (not trusted). */
+  incomplete: number;
 }
 
 export type TodaySyncBucket = keyof TodaySyncCounts;

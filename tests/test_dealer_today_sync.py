@@ -28,9 +28,10 @@ def _setup() -> tuple[TestClient, dict[str, int]]:
     yesterday = start_of_local_day() - timedelta(hours=1)
     today = now - timedelta(seconds=1)
 
-    def dealer(s, name, synced, status, active=True):
+    def dealer(s, name, synced, status, active=True, cars=0):
         d = Dealer(name=name, base_url=f"https://{name}.example", adapter_mode="json_api",
-                   scrape_config={}, active=active, last_synced_at=synced, last_sync_status=status)
+                   scrape_config={}, active=active, last_synced_at=synced, last_sync_status=status,
+                   inventory_count=cars)
         s.add(d)
         s.flush()
         return d
@@ -46,7 +47,8 @@ def _setup() -> tuple[TestClient, dict[str, int]]:
             "done": dealer(s, "done", today, "success"),
             "done2": dealer(s, "done2", today, "completed"),
             "failed": dealer(s, "failed", today, "failed"),
-            "incomplete": dealer(s, "incomplete", today, "incomplete"),
+            "failed_data": dealer(s, "failed_data", today, "failed", cars=5),  # failed, cars still saved
+            "incomplete": dealer(s, "incomplete", today, "incomplete", cars=10),
             "never": dealer(s, "never", None, None),
             "waiting": dealer(s, "waiting", yesterday, "success"),
             "off": dealer(s, "off", None, None, active=False),        # inactive: not waiting for anything
@@ -84,19 +86,21 @@ def test_pending_is_active_dealers_not_yet_synced_today() -> None:
 def test_done_and_failed_are_todays_finished_results() -> None:
     client, _ = _setup()
     assert _names(client, "done") == {"done", "done2"}
-    assert _names(client, "failed") == {"failed", "incomplete"}
+    assert _names(client, "failed") == {"failed"}                    # nothing saved
+    assert _names(client, "failed_with_data") == {"failed_data"}     # earlier cars still saved
+    assert _names(client, "incomplete") == {"incomplete"}
 
 
 def test_buckets_never_overlap() -> None:
     client, _ = _setup()
-    groups = [_names(client, b) for b in ("running", "pending", "done", "failed")]
+    groups = [_names(client, b) for b in ("running", "pending", "done", "failed", "failed_with_data", "incomplete")]
     assert sum(len(g) for g in groups) == len(set().union(*groups))
 
 
 def test_counts_equal_what_each_filter_returns() -> None:
     client, _ = _setup()
     counts = client.get("/api/dealers/sync-today").json()
-    assert counts == {"running": 2, "pending": 3, "done": 2, "failed": 2}
+    assert counts == {"running": 2, "pending": 3, "done": 2, "failed": 1, "failed_with_data": 1, "incomplete": 1}
     for bucket, n in counts.items():
         listed = client.get("/api/dealers", params={"today_sync": bucket})
         assert int(listed.headers["x-total-count"]) == n == len(listed.json())

@@ -300,7 +300,7 @@ _SYNC_FILTERS = {
 
 
 def _today_sync_clauses() -> dict:
-    """The four buckets of "today's sync", as mutually exclusive SQL conditions.
+    """The six buckets of "today's sync", as mutually exclusive SQL conditions.
 
     "Today" starts at local midnight (the daily sync's own timezone). `last_synced_at`
     is stamped when a run FINISHES, so a dealer mid-scrape still carries yesterday's
@@ -322,7 +322,14 @@ def _today_sync_clauses() -> dict:
         "pending": and_(Dealer.active.is_(True), ~running,
                         or_(Dealer.last_synced_at.is_(None), Dealer.last_synced_at < start)),
         "done": and_(~running, synced_today, Dealer.last_sync_status.in_(("success", "completed"))),
-        "failed": and_(~running, synced_today, Dealer.last_sync_status.in_(("failed", "incomplete"))),
+        # A failed run never removes cars, so a failed dealer that still holds some is
+        # told apart from an empty one. Incomplete (a scrape the safety rule did not
+        # trust) is its own bucket whatever the dealer holds.
+        "failed": and_(~running, synced_today, Dealer.last_sync_status == "failed",
+                       func.coalesce(Dealer.inventory_count, 0) == 0),
+        "failed_with_data": and_(~running, synced_today, Dealer.last_sync_status == "failed",
+                                 func.coalesce(Dealer.inventory_count, 0) > 0),
+        "incomplete": and_(~running, synced_today, Dealer.last_sync_status == "incomplete"),
     }
 
 
@@ -345,7 +352,7 @@ def list_dealers(
         None, description=f"Last sync result. One of: {', '.join(_SYNC_FILTERS)}"),
     added_within_days: int | None = Query(
         None, ge=1, le=3650, description="Only dealers added in the last N days"),
-    today_sync: Literal["running", "pending", "done", "failed"] | None = Query(
+    today_sync: Literal["running", "pending", "done", "failed", "failed_with_data", "incomplete"] | None = Query(
         None, description="Where the dealer stands in today's sync: running (in progress), "
                           "pending (not synced yet today), done, or failed (failed/incomplete)"),
     sort: str = Query("name", description=f"One of: {', '.join(_DEALER_SORTS)}"),
