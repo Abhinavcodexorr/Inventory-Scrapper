@@ -93,6 +93,7 @@ celery_app.conf.update(
     # dead broker from a slow one. Callers are expected to catch
     # kombu.exceptions.OperationalError and surface it (the API returns 503).
     broker_transport_options={
+        "visibility_timeout": settings.broker_visibility_timeout_seconds,
         "socket_connect_timeout": 2,
         "socket_timeout": 2,
         "max_retries": 1,

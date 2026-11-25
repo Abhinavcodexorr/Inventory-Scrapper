@@ -113,6 +113,13 @@ class Settings(BaseSettings):
     # Celery / Redis (HANDOFF Task 3)
     redis_url: str = "redis://localhost:6379/0"
     celery_worker_concurrency: int = 3
+    # How long Redis waits for a worker to acknowledge a task before handing it to
+    # another worker. The daily sync queues each dealer with a countdown, and a task
+    # waiting out its countdown is un-acknowledged. Redis's default is 1 hour, so a
+    # fleet staggered over several hours had every task redelivered each hour and
+    # scraped 2-3 times. Must exceed the longest countdown plus the longest scrape
+    # (time_limit is 100 min). A worker that dies mid-task gets it back after this.
+    broker_visibility_timeout_seconds: int = 24 * 3600
     # Seconds to wait for a per-host scrape lock before failing the task.
     scrape_host_lock_timeout: int = 3600
     scrape_host_lock_ttl: int = 7200
