@@ -100,7 +100,7 @@ def test_buckets_never_overlap() -> None:
 def test_counts_equal_what_each_filter_returns() -> None:
     client, _ = _setup()
     counts = client.get("/api/dealers/sync-today").json()
-    assert counts == {"running": 2, "pending": 3, "done": 2, "failed": 1, "failed_with_data": 1, "incomplete": 1}
+    assert counts == {"running": 2, "pending": 3, "done": 2, "failed": 1, "failed_with_data": 1, "incomplete": 1, "failed_all": 3}
     for bucket, n in counts.items():
         listed = client.get("/api/dealers", params={"today_sync": bucket})
         assert int(listed.headers["x-total-count"]) == n == len(listed.json())

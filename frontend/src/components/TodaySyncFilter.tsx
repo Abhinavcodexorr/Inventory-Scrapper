@@ -7,16 +7,10 @@ const OPTIONS: { value: TodaySyncBucket; label: string; hint: string }[] = [
   { value: 'running', label: 'In progress', hint: 'A scrape is running right now' },
   { value: 'pending', label: 'Waiting', hint: "Active dealerships that haven't been synced yet today" },
   { value: 'done', label: 'Success', hint: 'Synced today and it succeeded' },
-  { value: 'failed', label: 'No vehicles', hint: 'Synced today but the run failed, and the dealership has no vehicles' },
   {
-    value: 'failed_with_data',
-    label: 'Proxy fail',
-    hint: 'Run failed (mostly proxy errors) but earlier vehicles are still saved',
-  },
-  {
-    value: 'incomplete',
+    value: 'failed_all',
     label: 'Failed',
-    hint: 'Synced today but the scrape found too few vehicles to trust; nothing was removed',
+    hint: 'Synced today but it failed: proxy errors, no vehicles, or too few vehicles to trust. The Error column says which.',
   },
 ];
 
@@ -27,7 +21,8 @@ interface Props {
 
 /**
  * Today's sync at a glance: how many dealerships are in progress, waiting, done or
- * failed, each one a filter. Counts come from the same server conditions the list
+ * failed, each one a filter. "Failed" covers every kind of failure; the dealer list's Error column
+ * (and the Developer page) tell them apart. Counts come from the same server conditions the list
  * filters on, refresh every few seconds, and "today" starts at local midnight.
  * Click the selected button again to clear it.
  */
@@ -39,8 +34,9 @@ export function TodaySyncFilter({ value, onChange }: Props) {
     pending: theme.palette.warning.main,
     done: theme.palette.success.main,
     failed: theme.palette.error.main,
-    failed_with_data: theme.palette.warning.main,
-    incomplete: theme.palette.secondary.main,
+    failed_with_data: theme.palette.error.main,
+    incomplete: theme.palette.error.main,
+    failed_all: theme.palette.error.main,
   };
 
   return (

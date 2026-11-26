@@ -55,9 +55,68 @@ def test_list_shows_the_newest_error_only_for_failed_dealers() -> None:
     assert rows["Healed"]["last_error"] is None and rows["Healed"]["last_error_label"] is None
 
 
+def test_developer_problems_group_every_failed_dealer() -> None:
+    require_disposable_db()
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    cases = {                       # name: (status, cars held, error)
+        "P": ("failed", 5, "ProxyAuthError: 407"),
+        "S": ("failed", 0, "Navigation failed: net::ERR_HTTP2_PROTOCOL_ERROR"),
+        "C": ("incomplete", 4, "Scraped 135 rows but only 17 were distinct vehicles"),
+        "N": ("incomplete", 3, "Scraped 0 vehicles. The scraper reached the listing page but extracted nothing"),
+        "I": ("incomplete", 50, "Scraped 41 vehicles but this dealer already held 50 active — too large a drop to trust."),
+        "Z": ("failed", 0, "something strange"),
+        "OK": ("success", 9, None),
+    }
+    with SessionLocal() as s:
+        for name, (status, cars, err) in cases.items():
+            d = Dealer(name=name, base_url=f"https://{name.lower()}.example", adapter_mode="stub",
+                       scrape_config={}, last_sync_status=status, inventory_count=cars)
+            s.add(d); s.flush()
+            if err:
+                s.add(ScrapeRun(dealer_id=d.id, status=status, error=err))
+        s.add(Dealer(name="Off", base_url="https://off.example", adapter_mode="stub", scrape_config={},
+                     last_sync_status="failed", active=False))
+        s.commit()
+    c = TestClient(__import__("api.main", fromlist=["app"]).app,
+                   headers={"X-API-Key": os.environ.get("API_KEY", "test-key")})
+    body = c.get("/api/dealers/problems").json()
+    got = {i["name"]: i["group"] for i in body["items"]}
+    assert got == {"P": "proxy", "S": "site", "C": "config", "N": "no_vehicles", "I": "incomplete",
+                   "Z": "no_vehicles"}, got            # healthy and inactive dealers are left out
+    assert body["counts"]["proxy"] == 1 and body["total"] == 6
+    only = c.get("/api/dealers/problems", params={"group": "proxy"}).json()
+    assert [i["name"] for i in only["items"]] == ["P"] and only["counts"]["site"] == 1   # counts stay whole
+    assert only["items"][0]["last_error_label"] == "Proxy login failed (407)"
+    assert c.get("/api/dealers/problems", params={"group": "bogus"}).status_code == 422
+    one = c.get(f"/api/dealers/{only['items'][0]['id']}").json()      # the editor's single-dealer call
+    assert one["last_error_label"] == "Proxy login failed (407)" and one["last_error"].startswith("ProxyAuthError")
+
+
+def test_todays_failed_bucket_is_the_three_failures_together() -> None:
+    from datetime import datetime, timezone
+    require_disposable_db()
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as s:
+        for name, status, cars in (("a", "failed", 0), ("b", "failed", 3), ("c", "incomplete", 3), ("d", "success", 3)):
+            s.add(Dealer(name=name, base_url=f"https://{name}.example", adapter_mode="stub", scrape_config={},
+                         last_sync_status=status, last_synced_at=now, inventory_count=cars))
+        s.commit()
+    c = TestClient(__import__("api.main", fromlist=["app"]).app,
+                   headers={"X-API-Key": os.environ.get("API_KEY", "test-key")})
+    counts = c.get("/api/dealers/sync-today").json()
+    assert (counts["failed"], counts["failed_with_data"], counts["incomplete"], counts["failed_all"]) == (1, 1, 1, 3)
+    names = [d["name"] for d in c.get("/api/dealers", params={"today_sync": "failed_all"}).json()]
+    assert sorted(names) == ["a", "b", "c"]
+
+
 def main() -> None:
     test_known_errors_get_a_plain_label()
     test_list_shows_the_newest_error_only_for_failed_dealers()
+    test_developer_problems_group_every_failed_dealer()
+    test_todays_failed_bucket_is_the_three_failures_together()
     print("ERROR SUMMARY TESTS PASSED")
 
 

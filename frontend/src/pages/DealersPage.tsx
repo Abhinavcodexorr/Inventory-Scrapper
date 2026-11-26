@@ -172,8 +172,10 @@ export function DealersPage() {
     if (dealersQ.isError) enqueueSnackbar(getErrorMessage(dealersQ.error), { variant: 'error' });
   }, [dealersQ.isError, dealersQ.error, enqueueSnackbar]);
 
-  // The Error column appears only under the "Proxy fail" and "Failed" filters.
-  const showErrorColumn = [todaySync, syncStatus].some((v) => v === 'failed_with_data' || v === 'incomplete');
+  // The Error column appears only while a failure filter is on (today's "Failed", or the Last sync failures).
+  const showErrorColumn = [todaySync, syncStatus].some(
+    (v) => v === 'failed_all' || v === 'failed' || v === 'failed_with_data' || v === 'incomplete',
+  );
   const activeFilterCount = [debouncedSearch, status, provider, syncStatus, added, todaySync].filter(Boolean).length;
   const sortValue = `${sort.key}:${sort.dir}`;
   const sortOptions = SORT_OPTIONS.some((o) => o.value === sortValue)

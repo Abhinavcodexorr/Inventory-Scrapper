@@ -124,6 +124,8 @@ export interface TodaySyncCounts {
   failed_with_data: number;
   /** Synced today and the scrape came back incomplete (not trusted). */
   incomplete: number;
+  /** All three failure buckets together: what the bar's single "Failed" button counts. */
+  failed_all: number;
 }
 
 export type TodaySyncBucket = keyof TodaySyncCounts;
@@ -140,7 +142,7 @@ export interface DealerListParams {
   ids?: string;
   /** failed | failed_with_data | incomplete | success | never | no_vehicles */
   sync_status?: string;
-  /** running | pending | done | failed — where the dealer stands in today's sync */
+  /** running | pending | done | failed_all (or a single failure bucket) — where the dealer stands in today's sync */
   today_sync?: TodaySyncBucket;
   added_within_days?: number;
   sort?: string;
@@ -321,5 +323,49 @@ export async function listDealerRuns(
 
 export async function listProviders(): Promise<string[]> {
   const { data } = await api.get<string[]>("/api/dealers/providers/list");
+  return data;
+}
+
+/** Developer view: why a dealer is failing. One group per dealer. */
+export type ProblemGroup = 'proxy' | 'site' | 'config' | 'no_vehicles' | 'incomplete' | 'other';
+
+export const PROBLEM_GROUP_LABEL: Record<ProblemGroup, string> = {
+  proxy: 'Proxy failed',
+  site: "Site blocked / won't open",
+  config: 'Config problem',
+  no_vehicles: 'No vehicles',
+  incomplete: 'Incomplete',
+  other: 'Other',
+};
+
+export interface DealerProblem {
+  id: number;
+  name: string;
+  base_url: string;
+  website_provider: string | null;
+  adapter_mode: string;
+  active: boolean;
+  inventory_count: number;
+  last_synced_at: string | null;
+  last_sync_status: string | null;
+  group: ProblemGroup;
+  last_error: string | null;
+  last_error_label: string | null;
+  last_error_hint: string | null;
+}
+
+export interface ProblemsResult {
+  /** Every group's size over all matching dealers, whichever group is selected. */
+  counts: Record<ProblemGroup, number>;
+  total: number;
+  items: DealerProblem[];
+}
+
+export async function listProblems(params: {
+  group?: ProblemGroup;
+  q?: string;
+  active?: boolean;
+}): Promise<ProblemsResult> {
+  const { data } = await api.get<ProblemsResult>('/api/dealers/problems', { params });
   return data;
 }

@@ -530,13 +530,15 @@ class RunStatsOut(BaseModel):
 
 
 class TodaySyncCounts(BaseModel):
-    """Where each dealership stands in today's sync. Buckets never overlap."""
+    """Where each dealership stands in today's sync. The first six buckets never overlap;
+    failed_all is their three failure buckets added together."""
     running: int     # a scrape is in progress right now
     pending: int     # active, not synced yet today, not running: still waiting
     done: int        # synced today and it succeeded
     failed: int      # synced today, the run failed, and the dealer holds no vehicles
     failed_with_data: int  # synced today, the run failed, but saved vehicles remain
     incomplete: int  # synced today, the scrape came back incomplete (not trusted)
+    failed_all: int  # failed + failed_with_data + incomplete together: the bar's single "Failed"
 
 
 class SyncAllOut(BaseModel):
@@ -619,3 +621,26 @@ class SnapshotOut(BaseModel):
     sold: int
     price_changed: int
     sync_status: str
+
+
+# ------------------------------------------------------------ Developer: problems
+class DealerProblemOut(BaseModel):
+    id: int
+    name: str
+    base_url: str
+    website_provider: str | None
+    adapter_mode: str
+    active: bool
+    inventory_count: int
+    last_synced_at: datetime | None
+    last_sync_status: str | None
+    group: str                      # proxy | site | config | no_vehicles | incomplete | other
+    last_error: str | None
+    last_error_label: str | None
+    last_error_hint: str | None
+
+
+class ProblemsOut(BaseModel):
+    counts: dict[str, int]          # every group, over all matching dealers (before the group filter)
+    total: int
+    items: list[DealerProblemOut]

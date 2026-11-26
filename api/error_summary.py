@@ -45,3 +45,33 @@ def summarize_error(raw: str | None) -> dict[str, str] | None:
     first = re.split(r"[.\n|]", text, maxsplit=1)[0].strip()
     return {"kind": "other", "label": (first[:60] + "…") if len(first) > 60 else first or "Unknown error",
             "hint": "See the run history for the full message."}
+
+
+#: Developer view: every failing dealer lands in exactly one of these groups.
+PROBLEM_GROUPS: dict[str, str] = {
+    "proxy": "Proxy failed",
+    "site": "Site blocked / won't open",
+    "config": "Config problem",
+    "no_vehicles": "No vehicles",
+    "incomplete": "Incomplete",
+    "other": "Other",
+}
+
+
+def problem_group(last_sync_status: str | None, inventory_count: int | None, kind: str | None) -> str:
+    """Which developer group a failed / untrusted dealer belongs to.
+
+    The error's kind decides first (a proxy error is a proxy problem whatever the dealer
+    holds). Then a run that found nothing, then a scrape the safety rule did not trust.
+    """
+    if kind == "proxy":
+        return "proxy"
+    if kind in ("network", "blocked"):
+        return "site"
+    if kind == "config":
+        return "config"
+    if kind == "empty" or (last_sync_status == "failed" and not inventory_count):
+        return "no_vehicles"
+    if kind == "partial" or last_sync_status == "incomplete":
+        return "incomplete"
+    return "other"

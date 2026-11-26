@@ -15,6 +15,7 @@ import { BulkImportsPage } from './pages/BulkImportsPage';
 import { VehiclesPage } from './pages/VehiclesPage';
 import { VehicleDetailPage } from './pages/VehicleDetailPage';
 import { JobsPage } from './pages/JobsPage';
+import { DeveloperPage } from './pages/DeveloperPage';
 
 // Chart-heavy routes are split out so the initial bundle doesn't carry the
 // whole charting library for users who land on the dashboard and stop there.
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="vehicles" element={<VehiclesPage />} />
           <Route path="vehicles/:id" element={<VehicleDetailPage />} />
           <Route path="jobs" element={<JobsPage />} />
+          <Route path="developer" element={<DeveloperPage />} />
           <Route
             path="changes"
             element={

@@ -38,11 +38,12 @@ from worker.dispatch import (
     local_job_for_dealer,
 )
 from ..deps import get_db
-from ..error_summary import summarize_error
+from ..error_summary import PROBLEM_GROUPS, problem_group, summarize_error
 from ..schemas import (
     DealerCreate,
     DealerMatchOut,
     DealerOut,
+    DealerProblemOut,
     DealerUpdate,
     DiscoverIn,
     DiscoveryCancelOut,
@@ -50,6 +51,7 @@ from ..schemas import (
     DiscoveryOut,
     DiscoveryRunStatusOut,
     DiscoveryRunSummaryOut,
+    ProblemsOut,
     RunStatsOut,
     RunWithDealerOut,
     SiteCompatibilityOut,
@@ -301,7 +303,8 @@ _SYNC_FILTERS = {
 
 
 def _today_sync_clauses() -> dict:
-    """The six buckets of "today's sync", as mutually exclusive SQL conditions.
+    """The buckets of "today's sync" as SQL conditions: six mutually exclusive ones, plus
+    failed_all (the three failure buckets together).
 
     "Today" starts at local midnight (the daily sync's own timezone). `last_synced_at`
     is stamped when a run FINISHES, so a dealer mid-scrape still carries yesterday's
@@ -331,6 +334,8 @@ def _today_sync_clauses() -> dict:
         "failed_with_data": and_(~running, synced_today, Dealer.last_sync_status == "failed",
                                  func.coalesce(Dealer.inventory_count, 0) > 0),
         "incomplete": and_(~running, synced_today, Dealer.last_sync_status == "incomplete"),
+        # The bar's single "Failed": any of the three failure buckets above.
+        "failed_all": and_(~running, synced_today, Dealer.last_sync_status.in_(("failed", "incomplete"))),
     }
 
 
@@ -353,7 +358,7 @@ def list_dealers(
         None, description=f"Last sync result. One of: {', '.join(_SYNC_FILTERS)}"),
     added_within_days: int | None = Query(
         None, ge=1, le=3650, description="Only dealers added in the last N days"),
-    today_sync: Literal["running", "pending", "done", "failed", "failed_with_data", "incomplete"] | None = Query(
+    today_sync: Literal["running", "pending", "done", "failed", "failed_with_data", "incomplete", "failed_all"] | None = Query(
         None, description="Where the dealer stands in today's sync: running (in progress), "
                           "pending (not synced yet today), done, or failed (failed/incomplete)"),
     sort: str = Query("name", description=f"One of: {', '.join(_DEALER_SORTS)}"),
@@ -896,6 +901,50 @@ def sync_today_counts(db: Session = Depends(get_db)) -> TodaySyncCounts:
     return TodaySyncCounts(**{name: int(value) for name, value in row._mapping.items()})
 
 
+@router.get("/problems", response_model=ProblemsOut)
+def list_problems(
+    group: str | None = Query(None, description=f"One of: {', '.join(PROBLEM_GROUPS)}"),
+    q: str | None = Query(None, description="Search name or website"),
+    active: bool | None = Query(True, description="Only active dealers by default"),
+    limit: int = Query(500, ge=1, le=1000),
+    db: Session = Depends(get_db),
+):
+    """Developer view: dealers whose last sync failed or was not trusted, each put in one
+    group (proxy / site / config / no vehicles / incomplete / other) with its newest error.
+
+    `counts` always covers every matching dealer, so the group tabs keep their numbers
+    when one group is selected."""
+    if group and group not in PROBLEM_GROUPS:
+        raise HTTPException(status_code=422, detail=f"group must be one of: {', '.join(PROBLEM_GROUPS)}")
+    filters = [Dealer.last_sync_status.in_(("failed", "incomplete"))]
+    if active is not None:
+        filters.append(Dealer.active.is_(active))
+    if q:
+        filters.append(or_(*(c.icontains(q, autoescape=True) for c in (Dealer.name, Dealer.base_url))))
+    dealers = list(db.execute(
+        select(Dealer).where(*filters).order_by(Dealer.last_synced_at.desc().nulls_last(), Dealer.id)
+    ).scalars())
+    _attach_last_errors(db, dealers)
+    counts = {name: 0 for name in PROBLEM_GROUPS}
+    rows: list[tuple[str, Dealer]] = []
+    for d in dealers:
+        g = problem_group(d.last_sync_status, d.inventory_count, d.last_error_kind)
+        counts[g] += 1
+        rows.append((g, d))
+    chosen = [(g, d) for g, d in rows if not group or g == group][:limit]
+    return ProblemsOut(
+        counts=counts,
+        total=sum(counts.values()),
+        items=[DealerProblemOut(
+            id=d.id, name=d.name, base_url=d.base_url, website_provider=d.website_provider,
+            adapter_mode=d.adapter_mode, active=d.active, inventory_count=d.inventory_count or 0,
+            last_synced_at=d.last_synced_at, last_sync_status=d.last_sync_status, group=g,
+            last_error=d.last_error, last_error_label=d.last_error_label,
+            last_error_hint=d.last_error_hint,
+        ) for g, d in chosen],
+    )
+
+
 @router.get("/providers/list", response_model=list[str])
 def list_providers(db: Session = Depends(get_db)):
     """Distinct website providers — powers the 'reuse existing scraper' hint in the UI."""
@@ -908,7 +957,9 @@ def list_providers(db: Session = Depends(get_db)):
 
 @router.get("/{dealer_id}", response_model=DealerOut)
 def get_dealer(dealer_id: int, db: Session = Depends(get_db)):
-    return _get_or_404(db, dealer_id)
+    dealer = _get_or_404(db, dealer_id)
+    _attach_last_errors(db, [dealer])    # so the config editor can show why it failed
+    return dealer
 
 
 @router.patch("/{dealer_id}", response_model=DealerOut)

@@ -8,6 +8,7 @@ import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
 import SummarizeRoundedIcon from '@mui/icons-material/SummarizeRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
+import BugReportRoundedIcon from '@mui/icons-material/BugReportRounded';
 
 export interface NavItem {
   to: string;
@@ -59,6 +60,17 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/reports', label: 'Reports', icon: <SummarizeRoundedIcon />, hint: 'Export platform data' },
     ],
   },
+  {
+    heading: 'Developer',
+    items: [
+      {
+        to: '/developer',
+        label: 'Failed Cases',
+        icon: <BugReportRoundedIcon />,
+        hint: 'Failing dealerships by cause, with config editing',
+      },
+    ],
+  },
 ];
 
 /** Pinned to the bottom of the sidebar, away from the primary destinations. */
@@ -74,6 +86,7 @@ export const ROUTE_LABELS: Record<string, string> = {
   dealers: 'Dealers',
   vehicles: 'Inventory',
   jobs: 'Scraping Jobs',
+  developer: 'Failed Cases',
   changes: 'Vehicle Changes',
   compatibility: 'Site Compatibility',
   analytics: 'Analytics',
