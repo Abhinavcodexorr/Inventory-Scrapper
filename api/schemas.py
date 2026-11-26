@@ -319,6 +319,13 @@ class DealerOut(DealerBase):
     last_sync_status: str | None = None
     last_sync_duration_seconds: float | None = None
     created_at: datetime | None
+    # Newest run's error for a dealer whose last sync failed or was not trusted.
+    # `last_error_label` / `last_error_hint` are the plain-language version for the
+    # dealers table; `last_error` is the raw text, shown on hover.
+    last_error: str | None = None
+    last_error_kind: str | None = None
+    last_error_label: str | None = None
+    last_error_hint: str | None = None
     # Platform discovery fingerprinted (dealer_inspire, dealeron, cdk, …).
     # Never typed by an admin, never overwrites website_provider.
     detected_platform: str | None = None

@@ -38,6 +38,7 @@ from worker.dispatch import (
     local_job_for_dealer,
 )
 from ..deps import get_db
+from ..error_summary import summarize_error
 from ..schemas import (
     DealerCreate,
     DealerMatchOut,
@@ -402,7 +403,31 @@ def list_dealers(
         stmt = stmt.limit(limit).offset(offset)
     elif offset:
         stmt = stmt.offset(offset)
-    return list(db.execute(stmt).scalars())
+    dealers = list(db.execute(stmt).scalars())
+    _attach_last_errors(db, dealers)
+    return dealers
+
+
+def _attach_last_errors(db: Session, dealers: list[Dealer]) -> None:
+    """Give each failed / untrusted dealer its newest run's error, in plain words.
+
+    One query for the whole page. Dealers whose last sync was fine get nothing, so
+    an old error never shows next to a dealer that has since recovered.
+    """
+    wanted = [d.id for d in dealers if d.last_sync_status in ("failed", "incomplete")]
+    errors: dict[int, str | None] = {}
+    if wanted:
+        newest = (select(func.max(ScrapeRun.id)).where(ScrapeRun.dealer_id.in_(wanted))
+                  .group_by(ScrapeRun.dealer_id))
+        errors = dict(db.execute(
+            select(ScrapeRun.dealer_id, ScrapeRun.error).where(ScrapeRun.id.in_(newest))).all())
+    for d in dealers:
+        raw = errors.get(d.id)
+        summary = summarize_error(raw)
+        d.last_error = raw
+        d.last_error_kind = summary["kind"] if summary else None
+        d.last_error_label = summary["label"] if summary else None
+        d.last_error_hint = summary["hint"] if summary else None
 
 
 @router.post("", response_model=DealerOut, status_code=status.HTTP_201_CREATED)

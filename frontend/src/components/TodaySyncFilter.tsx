@@ -6,7 +6,7 @@ import { useTodaySyncCounts } from '../hooks/useDealers';
 const OPTIONS: { value: TodaySyncBucket; label: string; hint: string }[] = [
   { value: 'running', label: 'In progress', hint: 'A scrape is running right now' },
   { value: 'pending', label: 'Waiting', hint: "Active dealerships that haven't been synced yet today" },
-  { value: 'done', label: 'Done', hint: 'Synced today and it succeeded' },
+  { value: 'done', label: 'Success', hint: 'Synced today and it succeeded' },
   { value: 'failed', label: 'No vehicles', hint: 'Synced today but the run failed, and the dealership has no vehicles' },
   {
     value: 'failed_with_data',

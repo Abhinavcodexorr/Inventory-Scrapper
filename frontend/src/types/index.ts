@@ -17,6 +17,12 @@ export interface Dealer {
   last_synced_at: string | null;
   last_sync_status: string | null;
   last_sync_duration_seconds: number | null;
+  /** Newest run's error, only for a dealer whose last sync failed or was not trusted. */
+  last_error?: string | null;
+  last_error_kind?: 'proxy' | 'network' | 'blocked' | 'partial' | 'empty' | 'config' | 'other' | null;
+  /** Plain-language one-liner, e.g. "Proxy error (502)". */
+  last_error_label?: string | null;
+  last_error_hint?: string | null;
   created_at: string | null;
   /** Platform discovery fingerprinted (dealeron, cdk, …). Never admin-typed. */
   detected_platform?: string | null;

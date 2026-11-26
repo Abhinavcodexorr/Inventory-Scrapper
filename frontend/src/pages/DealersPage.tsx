@@ -99,6 +99,17 @@ const SYNC_OPTIONS = [
   { value: 'success', label: 'Succeeded' },
 ];
 
+/** Colour of the error text: proxy/network problems are ours to fix, the rest need a look. */
+const ERROR_COLOR: Record<string, string> = {
+  proxy: 'warning.main',
+  network: 'warning.main',
+  blocked: 'warning.main',
+  partial: 'info.main',
+  empty: 'error.main',
+  config: 'error.main',
+  other: 'error.main',
+};
+
 const ADDED_OPTIONS = [
   { value: '1', label: 'Last 24 hours' },
   { value: '7', label: 'Last 7 days' },
@@ -331,6 +342,48 @@ export function DealersPage() {
             )}
           </Box>
         ),
+      },
+      {
+        // Why the last sync failed, in plain words. Only filled for dealers whose last
+        // sync failed or was not trusted; hover shows the raw message.
+        key: 'last_error',
+        header: 'Error',
+        minWidth: 230,
+        sortable: false,
+        hint: 'Why the last sync failed. Hover for the full message.',
+        value: (d) => d.last_error_label,
+        render: (d) =>
+          d.last_error_label ? (
+            <Tooltip
+              title={
+                <Box sx={{ maxWidth: 420 }}>
+                  <Typography variant="caption" sx={{ display: 'block', fontWeight: 700 }}>
+                    {d.last_error_hint}
+                  </Typography>
+                  <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.85, wordBreak: 'break-word' }}>
+                    {d.last_error}
+                  </Typography>
+                </Box>
+              }
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Typography
+                  variant="body2"
+                  noWrap
+                  sx={{ fontWeight: 600, color: ERROR_COLOR[d.last_error_kind ?? 'other'] }}
+                >
+                  {d.last_error_label}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                  {d.last_error_hint}
+                </Typography>
+              </Box>
+            </Tooltip>
+          ) : (
+            <Typography variant="body2" color="text.disabled">
+              —
+            </Typography>
+          ),
       },
       {
         key: 'active',
