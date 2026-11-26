@@ -568,13 +568,16 @@ def run_dealer(session: Session, dealer: Dealer, adapter=None) -> ScrapeRun:
         expected_total = len(active_at_start)
         expectation_source = "prior_inventory"
 
+    # A total the site itself reports is held to its own (strict) threshold; the dealer's
+    # earlier inventory is a softer yardstick, because dealers really do sell cars.
+    min_fraction = (settings.reconcile_site_min_fraction if expectation_source == "site"
+                    else settings.reconcile_min_fraction)
     reconciled = (
         not empty_but_had_stock
         and (
             expected_total is None
-            or run.scraped_count >= expected_total * settings.reconcile_min_fraction
-            or (expectation_source == "prior_inventory"
-                and _small_drop_ok(run.scraped_count, expected_total))
+            or run.scraped_count >= expected_total * min_fraction
+            or _small_drop_ok(run.scraped_count, expected_total)
         )
     )
     if complete and reconciled:
@@ -604,7 +607,7 @@ def run_dealer(session: Session, dealer: Dealer, adapter=None) -> ScrapeRun:
             else:
                 run.error = (
                     f"Scraped {run.scraped_count} of the {expected_total} vehicles the site "
-                    f"reports — below the {settings.reconcile_min_fraction:.0%} threshold, so "
+                    f"reports — below the {min_fraction:.0%} threshold, so "
                     f"no vehicles were marked removed."
                 )
         log.warning(

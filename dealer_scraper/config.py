@@ -48,16 +48,22 @@ class Settings(BaseSettings):
     # therefore never become "*", which the CORS spec forbids with credentials.
     cors_allow_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]
     default_delay_seconds: float = 1.0
-    # 0.0 = the "too large a drop" block is OFF: any non-empty scrape is trusted and
-    # cars it did not see are marked removed. Set RECONCILE_MIN_FRACTION=0.9 to turn
-    # the protection back on. A scrape that finds 0 cars is always held back.
+    # When the site publishes NO total, the dealer's own earlier inventory is the yardstick,
+    # and a dealer can honestly shrink. 0.0 = that "too large a drop" block is OFF: any
+    # non-empty scrape is trusted and the cars it did not see are marked removed (they stay
+    # in history). Set RECONCILE_MIN_FRACTION=0.9 to turn it back on. A scrape that finds 0
+    # cars is always held back.
     reconcile_min_fraction: float = 0.0
-    # Small-drop allowance, used ONLY when the site publishes no total and the
-    # dealer's own prior inventory is the yardstick. A small dealer that really
+    # When the SITE reports a total ("83 vehicles") and we read far fewer, the scrape is
+    # partial (a missed page, a feed that lists only 10 in full), not a real sell-down.
+    # That check stays on: a run must find this fraction of the site's own total, or it is
+    # held back as incomplete and nothing is removed. Independent of the setting above.
+    reconcile_site_min_fraction: float = 0.9
+    # Small-drop allowance. A small dealer that really
     # sold a few cars (50 -> 41 is 82%) would otherwise stay "incomplete" forever.
     # The drop is accepted when at most `reconcile_small_drop_max_missing` cars are
     # missing AND at least `reconcile_small_drop_min_fraction` were found AND the
-    # scrape found something. Never applies to a site-reported total.
+    # scrape found something.
     reconcile_small_drop_max_missing: int = 10
     reconcile_small_drop_min_fraction: float = 0.6
     # Runaway breaker: a run that has scraped more than

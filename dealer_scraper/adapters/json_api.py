@@ -93,7 +93,7 @@ import httpx
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from ..config import settings
-from ..normalize import NormalizedVehicle, normalize
+from ..normalize import NormalizedVehicle, normalize, to_decimal
 from ..proxy import ProxyAuthError, configured_proxy, is_proxy_auth_failure
 from ..timing import StageTimer
 from ..urls import EndpointError, TEMPLATE_FIELDS, validate_endpoint, validate_request_url
@@ -226,6 +226,9 @@ class JsonApiAdapter:
         self.total_path: str | None = config.get("total_path")
         self.field_map: dict[str, str] = config["field_map"]
         self.defaults: dict[str, Any] = config.get("defaults") or {}
+        # Some feeds give money in minor units (WooCommerce: "1399800" = $13,998.00).
+        # price_divisor: 100 turns that into dollars. Default 1 leaves prices untouched.
+        self.price_divisor: int = int(config.get("price_divisor") or 1)
         self.url_base: str = str(config.get("url_base") or "").rstrip("/")
         # One feed or many; a single "endpoint" is just a one-element list.
         # Validated HERE, so an empty, relative or placeholder endpoint is a
@@ -497,6 +500,11 @@ class JsonApiAdapter:
                 mapped[field] = value
         if self.url_base:
             mapped["url"] = self._absolutise(mapped.get("url"))
+        if self.price_divisor != 1:
+            for money in ("price", "original_price"):
+                value = to_decimal(mapped.get(money))
+                if value is not None:
+                    mapped[money] = value / self.price_divisor
         mapped["_raw"] = item
         # Optional fields may be absent on any given listing; that is never an
         # error. Absences of the fields a listing is useless without are counted,

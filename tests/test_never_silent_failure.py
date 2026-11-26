@@ -263,6 +263,40 @@ def test_guard_off_trusts_any_non_empty_scrape_but_never_an_empty_one() -> None:
         settings.reconcile_min_fraction = 0.9
 
 
+class _TotalStub(StubAdapter):
+    """Reads `items` but says the site lists `total` vehicles."""
+
+    def __init__(self, items, total):
+        super().__init__(items)
+        self._total = total
+
+    def fetch_total_count(self):
+        return self._total
+
+
+def _site_total_run(held: int, scraped: int, total: int):
+    dealer_id = _fresh_dealer()
+    lot = _lot(held)
+    with SessionLocal() as s:
+        run_dealer(s, s.get(Dealer, dealer_id), adapter=_NoTotalStub(lot))
+    with SessionLocal() as s:
+        return run_dealer(s, s.get(Dealer, dealer_id), adapter=_TotalStub(lot[:scraped], total))
+
+
+def test_site_reported_total_stays_strict_even_with_the_prior_guard_off() -> None:
+    """sammotors.ca: 83 on the site, 10 readable. Never a real sell-down."""
+    settings.reconcile_min_fraction = 0.0
+    try:
+        r = _site_total_run(16, 10, 83)
+        assert r.status == "incomplete" and r.removed_count == 0, (r.status, r.error)
+        ok = _site_total_run(16, 14, 14)               # read everything the site lists
+        assert ok.status == "completed" and ok.removed_count == 2
+        near = _site_total_run(13, 10, 13)             # noorauto.ca: 3 index entries are dead pages
+        assert near.status == "completed" and near.removed_count == 3
+    finally:
+        settings.reconcile_min_fraction = 0.9
+
+
 # --- rule 2: unreadable sites are refused at onboarding ----------------------
 def _client():
     from fastapi.testclient import TestClient
@@ -332,6 +366,7 @@ def main() -> None:
     test_dealer_of_ten_losing_three_is_reconciled()
     test_tiny_dealer_going_to_zero_stays_blocked()
     test_guard_off_trusts_any_non_empty_scrape_but_never_an_empty_one()
+    test_site_reported_total_stays_strict_even_with_the_prior_guard_off()
     test_tiny_dealer_losing_most_of_its_lot_stays_blocked()
     test_site_with_zero_verified_vehicles_is_refused()
     test_site_never_checked_is_refused()
