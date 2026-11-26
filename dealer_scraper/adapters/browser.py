@@ -445,6 +445,9 @@ class BrowserAdapter:
         # True keeps the browser's own user agent. mrmotor.com resets the connection
         # when the UA claims a Chrome version that differs from the real one.
         self.native_user_agent: bool = bool(config.get("native_user_agent", False))
+        # Added to the page number written into `page_url`. The scraper counts pages from 1;
+        # a site whose first page is ?page=0 (approvalgenie.ca) sets -1.
+        self.page_offset: int = int(config.get("page_offset", 0))
         self.nav_timeout: int = int(config.get("nav_timeout", 45000))
         # A cap on how long the intelligent waits below may block, NOT a fixed
         # sleep duration — a settled page returns in a couple of poll ticks
@@ -871,7 +874,7 @@ class BrowserAdapter:
         """`page_url` for page `pg`, made absolute. Configs written by hand often
         give just the path ("/used-car-inventory/?page={page}"), which Chromium
         refuses as an invalid URL on every retry (approvalgenie.ca)."""
-        url = self.cfg.get("page_url", self.cfg["list_url"]).format(page=pg)
+        url = self.cfg.get("page_url", self.cfg["list_url"]).format(page=pg + getattr(self, "page_offset", 0))
         return urljoin(self.cfg.get("list_url") or self.base_url or "", url)
 
     def _iter_url(self, page, seen) -> Iterator[NormalizedVehicle]:

@@ -211,6 +211,7 @@ class AsyncBrowserAdapter:
         # "chrome" launches the installed Google Chrome instead of Playwright's bundled
         # Chromium. Some sites (mrmotor.com) drop the bundled build's TLS fingerprint.
         self.browser_channel: str = str(config.get("browser_channel") or "")
+        self.page_offset: int = int(config.get("page_offset", 0))  # see browser.py
         self.nav_timeout: int = int(config.get("nav_timeout", 45000))
         self.settle_ms: int = int(config.get("settle_ms", 1500))
         self.total_selector: str = config.get("total_selector", "")
@@ -381,7 +382,7 @@ class AsyncBrowserAdapter:
             except Exception:
                 pass
 
-        first = self.cfg.get("page_url", self.cfg["list_url"]).format(page=1) \
+        first = self.cfg.get("page_url", self.cfg["list_url"]).format(page=1 + self.page_offset) \
             if self.paginate == "url" else self.cfg["list_url"]
 
         retries = int(self.cfg.get("load_retries", 3))
@@ -579,7 +580,7 @@ class AsyncBrowserAdapter:
                 page = await pool.acquire()
                 healthy = True
                 try:
-                    url = self.cfg["page_url"].format(page=page_num)
+                    url = self.cfg["page_url"].format(page=page_num + self.page_offset)
                     with self.timer.stage("nav"):
                         resp = await page.goto(url, wait_until="domcontentloaded", timeout=self.nav_timeout)
                         if resp is not None and resp.status in (403, 429):
