@@ -176,6 +176,8 @@ def _dig_path(obj, path: str):
 
 _YEAR = re.compile(r"(?<!\d)(19|20)\d{2}(?!\d)")
 _MILEAGE = re.compile(r"([\d,]{3,})\s*(?:km|mi(?:les)?)\b", re.I)
+# A labeled figure with no unit ("Mileage: 82,523"): used only when no "N km" / "N mi" is present.
+_MILEAGE_LABELED = re.compile(r"\bmileage\s*:?\s*([\d,]{3,})", re.I)
 _PRICE = re.compile(r"\$\s?([\d,]{3,})")
 _LEAD_NOISE = re.compile(r"^(compare|sale|favorite|new|used|certified)\b", re.I)
 _SOLD_BADGE = re.compile(r"^\s*sold\b", re.I)
@@ -259,7 +261,7 @@ def parse_card_text(text: str, price_label: str | None = None) -> dict:
         others = [a for a in amounts if a != d["price"]]
         if others:
             d["original_price"] = max(others, key=lambda a: float(a or 0))
-    mil = _MILEAGE.search(text)
+    mil = _MILEAGE.search(text) or _MILEAGE_LABELED.search(text)
     if mil:
         d["mileage"] = mil.group(1).replace(",", "")
 
