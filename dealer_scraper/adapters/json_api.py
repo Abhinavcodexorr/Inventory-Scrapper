@@ -73,6 +73,7 @@ Expected scrape_config shape (stored in dealers.scrape_config JSONB):
       "index_path": "pageProps.vehiclesData.0.fullIds",
       "key":        "id",              # field shared by index entries and list items
       "url":        "https://dealer.example/_next/data/{build_id}{slug}.json",
+                                       # {slug_tail} = last segment of the slug, for a different route prefix
       "item_path":  "pageProps.data"   # where the vehicle sits in a detail response
   }
 }
@@ -650,6 +651,14 @@ class JsonApiAdapter:
                 values[f] = self._resolve_build_id()
             elif f in TEMPLATE_FIELDS:
                 raise ConfigError(f"detail.url cannot use {{{f}}}")
+            elif f == "slug_tail":
+                # Last part of the index entry's slug: "/cars/used/2017-audi-s6-643055" ->
+                # "2017-audi-s6-643055". For sites whose detail route has a different
+                # prefix from the slug (motorwayautogroup.ca: /our-inventory/used/...).
+                tail = str(entry.get("slug") or "").rstrip("/").rsplit("/", 1)[-1]
+                if not tail:
+                    raise ResponseFormatError(f"index entry has no slug for detail.url: {json.dumps(entry)[:160]}")
+                values[f] = tail
             else:
                 value = entry.get(f)
                 if value is None or isinstance(value, (dict, list)):
