@@ -551,7 +551,13 @@ class BrowserAdapter:
                     raw[key] = value
         raw["external_id"] = m.group(1)
         if self.id_from_text is not None:
-            raw["url"] = self.cfg.get("list_url") or self.base_url   # the link is a photo, not a page
+            # The card's own link is a photo or a phone number, not a page. The engine matches
+            # cars by VIN, then by url, then by external_id, so a url shared by every card would
+            # make all of them "the same car". "<listing page>#<id>" is unique per car and still
+            # opens the right page; a VIN-shaped id is also stored as the VIN.
+            raw["url"] = f"{self.cfg.get('list_url') or self.base_url}#{m.group(1)}"
+            if re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", m.group(1), re.I):
+                raw["vin"] = m.group(1).upper()
         else:
             raw["url"] = href if href.startswith("http") else self.base_url + href
         raw["_raw"] = rec.get("ld") or rec
