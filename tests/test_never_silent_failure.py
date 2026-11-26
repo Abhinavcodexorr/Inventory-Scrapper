@@ -17,6 +17,11 @@ Run:  DATABASE_URL="sqlite:///./.silent_test.db" python -m tests.test_never_sile
 """
 from __future__ import annotations
 
+from dealer_scraper.config import settings
+
+# These tests exercise the drop guard, which is off by default (0.0).
+settings.reconcile_min_fraction = 0.9
+
 import os
 import re
 import time
@@ -231,6 +236,12 @@ def test_big_drop_is_still_blocked_even_if_few_cars_are_missing_in_count() -> No
     assert r.status == "incomplete" and r.removed_count == 0
 
 
+def test_dealer_of_ten_losing_three_is_reconciled() -> None:
+    run = _second_run(10, 7)
+    assert run.status == "completed", run.error
+    assert run.removed_count == 3
+
+
 def test_tiny_dealer_going_to_zero_stays_blocked() -> None:
     r = _second_run(8, 0)
     assert r.status == "incomplete" and r.removed_count == 0
@@ -239,6 +250,17 @@ def test_tiny_dealer_going_to_zero_stays_blocked() -> None:
 def test_tiny_dealer_losing_most_of_its_lot_stays_blocked() -> None:
     r = _second_run(8, 4)                                  # 4 missing but only 50% found
     assert r.status == "incomplete" and r.removed_count == 0
+
+
+def test_guard_off_trusts_any_non_empty_scrape_but_never_an_empty_one() -> None:
+    settings.reconcile_min_fraction = 0.0
+    try:
+        big = _second_run(50, 20)
+        assert big.status == "completed" and big.removed_count == 30
+        empty = _second_run(8, 0)
+        assert empty.status == "incomplete" and empty.removed_count == 0
+    finally:
+        settings.reconcile_min_fraction = 0.9
 
 
 # --- rule 2: unreadable sites are refused at onboarding ----------------------
@@ -307,7 +329,9 @@ def main() -> None:
     test_genuine_shrinkage_is_still_reconciled()
     test_small_dealer_that_really_sold_a_few_is_reconciled()
     test_big_drop_is_still_blocked_even_if_few_cars_are_missing_in_count()
+    test_dealer_of_ten_losing_three_is_reconciled()
     test_tiny_dealer_going_to_zero_stays_blocked()
+    test_guard_off_trusts_any_non_empty_scrape_but_never_an_empty_one()
     test_tiny_dealer_losing_most_of_its_lot_stays_blocked()
     test_site_with_zero_verified_vehicles_is_refused()
     test_site_never_checked_is_refused()

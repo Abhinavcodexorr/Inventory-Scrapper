@@ -7,6 +7,11 @@ throwaway database:
 """
 from __future__ import annotations
 
+from dealer_scraper.config import settings
+
+# These tests exercise the drop guard, which is off by default (0.0).
+settings.reconcile_min_fraction = 0.9
+
 import os
 
 from fastapi.testclient import TestClient

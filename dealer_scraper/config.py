@@ -48,7 +48,10 @@ class Settings(BaseSettings):
     # therefore never become "*", which the CORS spec forbids with credentials.
     cors_allow_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]
     default_delay_seconds: float = 1.0
-    reconcile_min_fraction: float = 0.9
+    # 0.0 = the "too large a drop" block is OFF: any non-empty scrape is trusted and
+    # cars it did not see are marked removed. Set RECONCILE_MIN_FRACTION=0.9 to turn
+    # the protection back on. A scrape that finds 0 cars is always held back.
+    reconcile_min_fraction: float = 0.0
     # Small-drop allowance, used ONLY when the site publishes no total and the
     # dealer's own prior inventory is the yardstick. A small dealer that really
     # sold a few cars (50 -> 41 is 82%) would otherwise stay "incomplete" forever.
@@ -56,7 +59,7 @@ class Settings(BaseSettings):
     # missing AND at least `reconcile_small_drop_min_fraction` were found AND the
     # scrape found something. Never applies to a site-reported total.
     reconcile_small_drop_max_missing: int = 10
-    reconcile_small_drop_min_fraction: float = 0.75
+    reconcile_small_drop_min_fraction: float = 0.6
     # Runaway breaker: a run that has scraped more than
     #   max(runaway_floor, runaway_multiple * max(site total, vehicles already held))
     # is not reading inventory, it is reading the same pages again. cccmotors.ca
