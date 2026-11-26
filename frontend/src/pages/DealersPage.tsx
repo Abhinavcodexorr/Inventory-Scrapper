@@ -172,6 +172,8 @@ export function DealersPage() {
     if (dealersQ.isError) enqueueSnackbar(getErrorMessage(dealersQ.error), { variant: 'error' });
   }, [dealersQ.isError, dealersQ.error, enqueueSnackbar]);
 
+  // The Error column appears only under the "Proxy fail" and "Failed" filters.
+  const showErrorColumn = [todaySync, syncStatus].some((v) => v === 'failed_with_data' || v === 'incomplete');
   const activeFilterCount = [debouncedSearch, status, provider, syncStatus, added, todaySync].filter(Boolean).length;
   const sortValue = `${sort.key}:${sort.dir}`;
   const sortOptions = SORT_OPTIONS.some((o) => o.value === sortValue)
@@ -344,13 +346,13 @@ export function DealersPage() {
         ),
       },
       {
-        // Why the last sync failed, in plain words. Only filled for dealers whose last
-        // sync failed or was not trusted; hover shows the raw message.
+        // The newest scrape's error, in plain words plus the raw text. Only shown while the
+        // "Proxy fail" or "Failed" filter is on (see showErrorColumn).
         key: 'last_error',
         header: 'Error',
         minWidth: 230,
         sortable: false,
-        hint: 'Why the last sync failed. Hover for the full message.',
+        hint: "The newest scrape's error. Hover for the full message.",
         value: (d) => d.last_error_label,
         render: (d) =>
           d.last_error_label ? (
@@ -374,8 +376,18 @@ export function DealersPage() {
                 >
                   {d.last_error_label}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-                  {d.last_error_hint}
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {d.last_error}
                 </Typography>
               </Box>
             </Tooltip>
@@ -634,7 +646,7 @@ export function DealersPage() {
             rowCount={total}
             sort={sort}
             onSortChange={setSort}
-            columns={columns}
+            columns={showErrorColumn ? columns : columns.filter((c) => c.key !== 'last_error')}
             getRowId={(d) => d.id}
             loading={dealersQ.isLoading}
             onRowClick={(d) => navigate(`/dealers/${d.id}`)}
