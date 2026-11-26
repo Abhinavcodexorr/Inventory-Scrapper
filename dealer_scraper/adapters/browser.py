@@ -141,6 +141,30 @@ _COLLECT_JS = """
 }
 """
 
+# id_from_text mode: the cards have no usable per-car link (houseofcars.ca's links are all the
+# same phone number), so a card is told apart by its own text. `href` is only a de-duplication
+# key here ("#" + the text's start); the vehicle id is read from the text by id_from_text.
+_COLLECT_TEXT_JS = """
+({anchorSel, cardSel, incremental}) => {
+  if (incremental && !window.__scrapeSeenT) window.__scrapeSeenT = new Set();
+  const seen = incremental ? window.__scrapeSeenT : new Set();
+  const out = [];
+  for (const a of document.querySelectorAll(anchorSel)) {
+    const card = cardSel ? (a.matches(cardSel) ? a : (a.closest(cardSel) || a)) : a;
+    const w = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    const parts = []; let n;
+    while ((n = w.nextNode())) { const v = (n.nodeValue || '').trim(); if (v) parts.push(v); }
+    const text = parts.join(' ').replace(/\\s+/g, ' ').trim();
+    if (!text) continue;
+    const key = text.slice(0, 160);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ href: '#' + key, text, attrs: {} });
+  }
+  return out;
+}
+"""
+
 # Injected before page scripts run: removes the most common automation tells the
 # WAF fingerprints (navigator.webdriver, missing plugins/languages, headless chrome).
 _STEALTH_JS = """
@@ -450,6 +474,15 @@ class BrowserAdapter:
         # Added to the page number written into `page_url`. The scraper counts pages from 1;
         # a site whose first page is ?page=0 (approvalgenie.ca) sets -1.
         self.page_offset: int = int(config.get("page_offset", 0))
+        # id_from_text: a regex whose first group, read from the CARD TEXT, is the vehicle id.
+        # For sites with no per-car link (houseofcars.ca posts the VIN as text); the card's
+        # first link then only has to exist, and id_regex should be "(.+)".
+        _ift = config.get("id_from_text")
+        self.id_from_text = re.compile(str(_ift), re.I) if _ift else None
+        # page_urls: an explicit list of listing pages, for a dealer whose inventory is split
+        # over several fixed pages (houseofcars.ca: one page per location). Use with
+        # paginate "url" and max_pages = len(page_urls).
+        self.page_urls: list[str] = [str(u) for u in (config.get("page_urls") or [])]
         self.nav_timeout: int = int(config.get("nav_timeout", 45000))
         # A cap on how long the intelligent waits below may block, NOT a fixed
         # sleep duration — a settled page returns in a couple of poll ticks
@@ -497,7 +530,10 @@ class BrowserAdapter:
     # -- helpers ----------------------------------------------------------
     def _to_vehicle(self, rec: dict) -> NormalizedVehicle | None:
         href = rec.get("href", "")
-        m = self.id_regex.search(href)
+        if self.id_from_text is not None:
+            m = self.id_from_text.search(rec.get("text") or "")
+        else:
+            m = self.id_regex.search(href)
         if not m:
             return None
         if "ld" in rec:                       # structured schema.org data (preferred)
@@ -514,7 +550,10 @@ class BrowserAdapter:
                 if value not in (None, ""):
                     raw[key] = value
         raw["external_id"] = m.group(1)
-        raw["url"] = href if href.startswith("http") else self.base_url + href
+        if self.id_from_text is not None:
+            raw["url"] = self.cfg.get("list_url") or self.base_url   # the link is a photo, not a page
+        else:
+            raw["url"] = href if href.startswith("http") else self.base_url + href
         raw["_raw"] = rec.get("ld") or rec
         return normalize(raw)
 
@@ -523,7 +562,7 @@ class BrowserAdapter:
             if self.extract == "jsonld":
                 nodes = page.evaluate(_JSONLD_JS)
                 return [{"href": (n.get("url") or n.get("@id") or ""), "ld": n} for n in nodes]
-            return page.evaluate(_COLLECT_JS, {
+            return page.evaluate(_COLLECT_TEXT_JS if self.id_from_text is not None else _COLLECT_JS, {
                 "anchorSel": self.card_anchor, "cardSel": self.card_selector,
                 "incremental": incremental,
             })
@@ -724,6 +763,13 @@ class BrowserAdapter:
             with self.timer.stage("parse"):
                 v = self._to_vehicle(rec)
             if v and v.external_id:
+                if self.id_from_text is not None:
+                    # Cards are told apart by text, so the same car can appear twice (a
+                    # featured block, or on two location pages): count it once.
+                    ids = self.__dict__.setdefault("_text_ids", set())
+                    if v.external_id in ids:
+                        continue
+                    ids.add(v.external_id)
                 yield v
 
     def _iter_scroll(self, page, seen) -> Iterator[NormalizedVehicle]:
@@ -876,6 +922,9 @@ class BrowserAdapter:
         """`page_url` for page `pg`, made absolute. Configs written by hand often
         give just the path ("/used-car-inventory/?page={page}"), which Chromium
         refuses as an invalid URL on every retry (approvalgenie.ca)."""
+        pages = getattr(self, "page_urls", None)
+        if pages:
+            return pages[min(pg, len(pages)) - 1]
         url = self.cfg.get("page_url", self.cfg["list_url"]).format(page=pg + getattr(self, "page_offset", 0))
         return urljoin(self.cfg.get("list_url") or self.base_url or "", url)
 
