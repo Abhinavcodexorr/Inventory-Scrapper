@@ -24,7 +24,7 @@ export function DaysInStock({ vehicle: v }: { vehicle: Pick<Vehicle, 'days_in_st
       </Typography>
       {v.stock_date && (
         <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-          Added since {formatDateShort(v.stock_date)}
+          Since {formatDateShort(v.stock_date)}
         </Typography>
       )}
     </Box>

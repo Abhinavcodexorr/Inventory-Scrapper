@@ -233,7 +233,6 @@ export function VehiclesPage() {
       { header: 'DIS', value: (v) => v.days_in_stock },
       { header: 'In stock since', value: (v) => v.stock_date },
       { header: 'Created Date', value: (v) => v.first_seen_at },
-      { header: 'Last checked', value: (v) => v.last_seen_at },
       { header: 'Last updated', value: (v) => v.updated_at },
       { header: 'URL', value: (v) => v.url },
     ]);
@@ -355,21 +354,6 @@ export function VehiclesPage() {
         sortable: false,
         value: (v) => v.status,
         render: (v) => <StatusChip status={v.status} />,
-      },
-      {
-        key: 'last_seen_at',
-        // Renamed from "Updated": this moves on every sync, so it reads "today"
-        // for every active car and says nothing about the listing changing.
-        header: 'Last checked',
-        width: 140,
-        value: (v) => v.last_seen_at,
-        render: (v) => (
-          <Tooltip title={`Last confirmed still listed: ${formatDate(v.last_seen_at)}`}>
-            <Typography variant="body2" color="text.secondary">
-              {formatRelative(v.last_seen_at)}
-            </Typography>
-          </Tooltip>
-        ),
       },
       {
         key: 'updated_at',
